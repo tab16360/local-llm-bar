@@ -495,29 +495,43 @@ final class LLMMonitor: ObservableObject {
         }
     }
 
+    private var lastStatusSymbol: String = ""
+    private var lastStatusTitle: String = ""
+
     func updateStatusBar() {
         let pct = Int(round(snap.sysRatio * 100))
+        let symbol: String
+        let title: String
         switch snap.state {
         case .stopped:
-            onStatusBarUpdate?("cpu", l10n.barOff)
+            symbol = "cpu"
+            title = l10n.barOff
         case .loading:
-            onStatusBarUpdate?("hourglass", l10n.barLoading(pct))
+            symbol = "hourglass"
+            title = l10n.barLoading(pct)
         case .ready:
+            symbol = "bolt.circle.fill"
             if let tps = snap.genTokPerSec {
-                onStatusBarUpdate?("bolt.circle.fill", String(format: " LLM %.0ft/s · %d%%", tps, pct))
+                title = String(format: " LLM %.0ft/s · %d%%", tps, pct)
             } else {
-                onStatusBarUpdate?("bolt.circle.fill", " LLM · \(pct)%")
+                title = " LLM · \(pct)%"
             }
         case .generating:
+            symbol = "bolt.fill"
             let tps = snap.liveGenTokPerSec ?? snap.genTokPerSec ?? 0
             if tps > 0 {
-                onStatusBarUpdate?("bolt.fill", String(format: " %.1ft/s · %d%%", tps, pct))
+                title = String(format: " %.1ft/s · %d%%", tps, pct)
             } else {
-                onStatusBarUpdate?("bolt.fill", l10n.barGenerating(pct))
+                title = l10n.barGenerating(pct)
             }
         case .error:
-            onStatusBarUpdate?("exclamationmark.triangle.fill", l10n.barError)
+            symbol = "exclamationmark.triangle.fill"
+            title = l10n.barError
         }
+        guard symbol != lastStatusSymbol || title != lastStatusTitle else { return }
+        lastStatusSymbol = symbol
+        lastStatusTitle = title
+        onStatusBarUpdate?(symbol, title)
     }
 
     nonisolated private static func collectSnapshot(
@@ -1032,8 +1046,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer: false
         )
         panel.isFloatingPanel = true
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.moveToActiveSpace, .transient, .ignoresCycle]
+        panel.hidesOnDeactivate = false
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
@@ -1161,8 +1176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let y = btnRect.minY - panelH - 6
 
         panel.setFrame(NSRect(x: round(x), y: round(y), width: panelW, height: panelH), display: true)
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
 
         removeClickMonitor()
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
