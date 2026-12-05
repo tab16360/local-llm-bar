@@ -12,7 +12,7 @@
 
 <br />
 
-<img src="assets/screenshot.jpg" width="360" alt="LocalLLMBar 状态栏面板截图" />
+<img src="assets/screenshot-zh.jpg" width="360" alt="LocalLLMBar 状态栏面板截图（中文）" />
 
 </div>
 

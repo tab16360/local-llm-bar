@@ -12,7 +12,7 @@ A lightweight, single-file native macOS menu bar app (Swift + SwiftUI + AppKit +
 
 <br />
 
-<img src="assets/screenshot.jpg" width="360" alt="LocalLLMBar Menu Bar Panel Screenshot" />
+<img src="assets/screenshot-en.jpg" width="360" alt="LocalLLMBar Menu Bar Panel Screenshot (English)" />
 
 </div>
 
