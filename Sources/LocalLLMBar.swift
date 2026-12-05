@@ -9,6 +9,84 @@ import Foundation
 import IOKit
 import SwiftUI
 
+enum AppLanguage: String, Sendable {
+    case zh
+    case en
+
+    static func initial() -> AppLanguage {
+        if let saved = UserDefaults.standard.string(forKey: "LocalLLMBar.language"),
+           let lang = AppLanguage(rawValue: saved) {
+            return lang
+        }
+        let sys = Locale.preferredLanguages.first ?? "en"
+        return sys.hasPrefix("zh") ? .zh : .en
+    }
+
+    var toggled: AppLanguage { self == .zh ? .en : .zh }
+    var switchButtonTitle: String { self == .zh ? "EN" : "中文" }
+}
+
+struct L10n {
+    let lang: AppLanguage
+    private func t(_ zh: String, _ en: String) -> String { lang == .zh ? zh : en }
+
+    var stateStopped: String { t("已停止（未占内存）", "Stopped (0 RAM)") }
+    var stateLoading: String { t("正在加载模型...", "Loading model...") }
+    var stateReady: String { t("就绪待命", "Ready") }
+    var stateGenerating: String { t("正在推理生成", "Generating...") }
+    func stateError(_ msg: String) -> String { t("异常：\(msg)", "Error: \(msg)") }
+
+    var barOff: String { t(" LLM 关", " LLM Off") }
+    func barLoading(_ pct: Int) -> String { t(" 加载中 \(pct)%", " Load \(pct)%") }
+    func barGenerating(_ pct: Int) -> String { t(" 推理中 · \(pct)%", " Gen · \(pct)%") }
+    var barError: String { t(" LLM 异常", " LLM Err") }
+
+    var btnStart: String { t("启动本地模型", "Start Model") }
+    var btnStop: String { t("停止并释放内存", "Stop & Free RAM") }
+    var secResources: String { t("资源占用", "Resources") }
+    var lblSysRAM: String { t("整机内存", "System RAM") }
+    var lblRSS: String { t("推理 RSS", "Server RSS") }
+    var lblDiskRead: String { t("磁盘读", "Disk R") }
+    var lblDiskWrite: String { t("写", "W") }
+
+    var secTokenSpeed: String { t("Token 速度", "Token Speed") }
+    var lblLiveGen: String { t("实时生成", "Live Gen") }
+    var lblLastGen: String { t("最近生成", "Last Gen") }
+    var lblPrefill: String { t("提示词预填充", "Prompt Prefill") }
+    func lblLastTokens(_ n: Int) -> String { t("上轮 \(n) tok", "Last \(n) tok") }
+
+    var secRunMode: String { t("运行模式", "Runtime Mode") }
+    var btnCopyURL: String { t("复制接口", "Copy URL") }
+    var btnEditConfig: String { t("编辑配置", "Config") }
+    var btnViewLog: String { t("查看日志", "Logs") }
+    var btnQuit: String { t("退出状态栏", "Quit") }
+
+    func menuOpenClient(_ name: String) -> String { t("打开 \(name)", "Open \(name)") }
+    var menuCopyURL: String { t("复制接口地址", "Copy Endpoint URL") }
+    var menuEditConfig: String { t("编辑配置文件", "Edit Config File") }
+    var menuReloadConfig: String { t("重载配置", "Reload Config") }
+    var menuViewLog: String { t("查看运行日志", "View Server Log") }
+    var menuSwitchLang: String { t("Switch to English", "切换到中文") }
+
+    var tagFitOn: String { t("-fit on 自动显存", "-fit on Auto VRAM") }
+    func tagCtx(_ k: Int) -> String { t("\(k)K 上下文", "\(k)K Context") }
+    var tagJinja: String { t("--jinja 工具调用", "--jinja Tools") }
+
+    func toastLoading(_ name: String) -> String { t("正在加载 \(name)...", "Loading \(name)...") }
+    var toastStopped: String { t("已停止服务并释放内存", "Stopped & freed memory") }
+    func toastOpened(_ name: String) -> String { t("已打开 \(name)", "Opened \(name)") }
+    func toastCopied(_ url: String) -> String { t("已复制接口地址 \(url)", "Copied \(url)") }
+    var toastReloaded: String { t("已重新加载配置", "Config reloaded") }
+    func toastLoRA(_ name: String, enabled: Bool) -> String {
+        enabled
+            ? t("已开启 \(name)，重启模型后生效", "Enabled \(name) (restart model to apply)")
+            : t("已关闭 \(name)，重启模型后生效", "Disabled \(name) (restart model to apply)")
+    }
+    var errNoLlama: String { t("未找到 llama-server（请先 brew install llama.cpp）", "llama-server not found (run: brew install llama.cpp)") }
+    var errNoModel: String { t("未找到模型文件，请检查 config.json", "Model file not found — check config.json") }
+    func errLaunch(_ msg: String) -> String { t("启动失败: \(msg)", "Launch failed: \(msg)") }
+}
+
 struct AppConfig: Codable, Sendable {
     var llamaServerBin: String?
     var modelPath: String
@@ -111,13 +189,13 @@ enum ServerState: Equatable {
     case generating
     case error(String)
 
-    var label: String {
+    func label(_ l10n: L10n) -> String {
         switch self {
-        case .stopped: return "已停止（未占内存）"
-        case .loading: return "正在加载模型..."
-        case .ready: return "就绪待命"
-        case .generating: return "正在推理生成"
-        case .error(let msg): return "异常：\(msg)"
+        case .stopped: return l10n.stateStopped
+        case .loading: return l10n.stateLoading
+        case .ready: return l10n.stateReady
+        case .generating: return l10n.stateGenerating
+        case .error(let msg): return l10n.stateError(msg)
         }
     }
 
@@ -156,15 +234,23 @@ final class LLMMonitor: ObservableObject {
     @Published var snap = Snapshot()
     @Published var uptimeSeconds: Int = 0
     @Published var toastMessage: String?
+    @Published var language: AppLanguage {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: "LocalLLMBar.language")
+            updateStatusBar()
+        }
+    }
     @Published var enableLoRA: Bool = true {
         didSet {
             UserDefaults.standard.set(enableLoRA, forKey: "LocalLLMBar.enableLoRA")
             if snap.procCount > 0 {
                 let name = config.loraLabel ?? "LoRA"
-                showToast(enableLoRA ? "已开启 \(name)，重启模型后生效" : "已关闭 \(name)，重启模型后生效")
+                showToast(l10n.toastLoRA(name, enabled: enableLoRA))
             }
         }
     }
+
+    var l10n: L10n { L10n(lang: language) }
 
     var hasConfiguredLoRA: Bool {
         guard let p = config.resolvedLoRAPath else { return false }
@@ -173,12 +259,12 @@ final class LLMMonitor: ObservableObject {
 
     var activeRunModeTags: [String] {
         var tags = [
-            "-fit on 自动显存",
+            l10n.tagFitOn,
             "\(config.kvCacheType) KV Cache",
-            "\(config.contextSize / 1024)K 上下文",
+            l10n.tagCtx(config.contextSize / 1024),
         ]
         if config.flashAttention { tags.append("Flash Attention") }
-        if config.enableJinja { tags.append("--jinja 工具调用") }
+        if config.enableJinja { tags.append(l10n.tagJinja) }
         if enableLoRA && hasConfiguredLoRA {
             tags.append(config.loraLabel ?? "LoRA")
         }
@@ -198,6 +284,7 @@ final class LLMMonitor: ObservableObject {
 
     init() {
         self.config = AppConfig.loadOrCreate()
+        self.language = AppLanguage.initial()
         if UserDefaults.standard.object(forKey: "LocalLLMBar.enableLoRA") != nil {
             self.enableLoRA = UserDefaults.standard.bool(forKey: "LocalLLMBar.enableLoRA")
         } else {
@@ -205,9 +292,13 @@ final class LLMMonitor: ObservableObject {
         }
     }
 
+    func toggleLanguage() {
+        language = language.toggled
+    }
+
     func reloadConfig() {
         self.config = AppConfig.loadOrCreate()
-        showToast("已重新加载配置")
+        showToast(l10n.toastReloaded)
         pollOnce()
     }
 
@@ -237,12 +328,12 @@ final class LLMMonitor: ObservableObject {
         config = AppConfig.loadOrCreate()
 
         guard let bin = config.resolvedLlamaServerBin() else {
-            snap.state = .error("未找到 llama-server（请先 brew install llama.cpp）")
+            snap.state = .error(l10n.errNoLlama)
             return
         }
         let mPath = config.resolvedModelPath
         guard FileManager.default.fileExists(atPath: mPath) else {
-            snap.state = .error("未找到模型文件，请检查 config.json")
+            snap.state = .error(l10n.errNoModel)
             return
         }
 
@@ -298,9 +389,9 @@ final class LLMMonitor: ObservableObject {
             self.uptimeSeconds = 0
             self.snap.state = .loading
             self.updateStatusBar()
-            showToast("正在加载 \(config.modelDisplay)...")
+            showToast(l10n.toastLoading(config.modelDisplay))
         } catch {
-            snap.state = .error("启动失败: \(error.localizedDescription)")
+            snap.state = .error(l10n.errLaunch(error.localizedDescription))
         }
     }
 
@@ -322,7 +413,7 @@ final class LLMMonitor: ObservableObject {
         snap.state = .stopped
         snap.liveGenTokPerSec = nil
         updateStatusBar()
-        showToast("已停止服务并释放内存")
+        showToast(l10n.toastStopped)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             self?.pollOnce()
         }
@@ -334,13 +425,13 @@ final class LLMMonitor: ObservableObject {
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         proc.arguments = ["-a", appName]
         try? proc.run()
-        showToast("已打开 \(appName)")
+        showToast(l10n.toastOpened(appName))
     }
 
     func copyEndpoint() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(config.endpointV1, forType: .string)
-        showToast("已复制接口地址 \(config.endpointV1)")
+        showToast(l10n.toastCopied(config.endpointV1))
     }
 
     func openLog() {
@@ -404,13 +495,13 @@ final class LLMMonitor: ObservableObject {
         }
     }
 
-    private func updateStatusBar() {
+    func updateStatusBar() {
         let pct = Int(round(snap.sysRatio * 100))
         switch snap.state {
         case .stopped:
-            onStatusBarUpdate?("cpu", " LLM 关")
+            onStatusBarUpdate?("cpu", l10n.barOff)
         case .loading:
-            onStatusBarUpdate?("hourglass", " 加载中 \(pct)%")
+            onStatusBarUpdate?("hourglass", l10n.barLoading(pct))
         case .ready:
             if let tps = snap.genTokPerSec {
                 onStatusBarUpdate?("bolt.circle.fill", String(format: " LLM %.0ft/s · %d%%", tps, pct))
@@ -422,10 +513,10 @@ final class LLMMonitor: ObservableObject {
             if tps > 0 {
                 onStatusBarUpdate?("bolt.fill", String(format: " %.1ft/s · %d%%", tps, pct))
             } else {
-                onStatusBarUpdate?("bolt.fill", " 推理中 · \(pct)%")
+                onStatusBarUpdate?("bolt.fill", l10n.barGenerating(pct))
             }
         case .error:
-            onStatusBarUpdate?("exclamationmark.triangle.fill", " LLM 异常")
+            onStatusBarUpdate?("exclamationmark.triangle.fill", l10n.barError)
         }
     }
 
@@ -659,6 +750,8 @@ final class LLMMonitor: ObservableObject {
 struct PopoverView: View {
     @ObservedObject var monitor: LLMMonitor
 
+    private var l: L10n { monitor.l10n }
+
     private var isRunning: Bool {
         switch monitor.snap.state {
         case .loading, .ready, .generating: return true
@@ -687,7 +780,7 @@ struct PopoverView: View {
                     Text(monitor.config.modelDisplay)
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
-                    Text(monitor.snap.state.label)
+                    Text(monitor.snap.state.label(l))
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }
@@ -706,7 +799,7 @@ struct PopoverView: View {
             HStack(spacing: 8) {
                 if isRunning {
                     Button(action: { monitor.stopServer() }) {
-                        Label("停止并释放内存", systemImage: "stop.fill")
+                        Label(l.btnStop, systemImage: "stop.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -714,7 +807,7 @@ struct PopoverView: View {
                     .controlSize(.large)
                 } else {
                     Button(action: { monitor.startServer() }) {
-                        Label("启动本地模型", systemImage: "play.fill")
+                        Label(l.btnStart, systemImage: "play.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -732,13 +825,13 @@ struct PopoverView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("资源占用")
+                Text(l.secResources)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.secondary)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("整机内存")
+                        Text(l.lblSysRAM)
                             .font(.system(size: 12))
                         Spacer()
                         Text(String(format: "%.2f / %.0f GB (%d%%)",
@@ -753,7 +846,7 @@ struct PopoverView: View {
                 }
 
                 HStack {
-                    Label(String(format: "推理 RSS: %.2f GB", monitor.snap.procRSSGB), systemImage: "memorychip")
+                    Label(String(format: "%@: %.2f GB", l.lblRSS, monitor.snap.procRSSGB), systemImage: "memorychip")
                         .font(.system(size: 11, design: .monospaced))
                     Spacer()
                     Label(String(format: "CPU: %.1f%%", monitor.snap.procCPU), systemImage: "cpu")
@@ -762,11 +855,11 @@ struct PopoverView: View {
                 .foregroundColor(.secondary)
 
                 HStack {
-                    Label(String(format: "磁盘读: %.1f MB/s", monitor.snap.diskReadMBs), systemImage: "internaldrive")
+                    Label(String(format: "%@: %.1f MB/s", l.lblDiskRead, monitor.snap.diskReadMBs), systemImage: "internaldrive")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(monitor.snap.diskReadMBs > 100 ? .orange : .secondary)
                     Spacer()
-                    Label(String(format: "写: %.1f MB/s", monitor.snap.diskWriteMBs), systemImage: "arrow.down.doc")
+                    Label(String(format: "%@: %.1f MB/s", l.lblDiskWrite, monitor.snap.diskWriteMBs), systemImage: "arrow.down.doc")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(monitor.snap.diskWriteMBs > 100 ? .orange : .secondary)
                 }
@@ -776,13 +869,13 @@ struct PopoverView: View {
             .cornerRadius(8)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Token 速度")
+                Text(l.secTokenSpeed)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.secondary)
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(monitor.snap.liveGenTokPerSec != nil ? "实时生成" : "最近生成")
+                        Text(monitor.snap.liveGenTokPerSec != nil ? l.lblLiveGen : l.lblLastGen)
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                         if let tps = monitor.snap.liveGenTokPerSec ?? monitor.snap.genTokPerSec {
@@ -795,7 +888,7 @@ struct PopoverView: View {
                                 .foregroundColor(.secondary)
                         }
                         if let n = monitor.snap.lastGenTokens {
-                            Text("上轮 \(n) tok")
+                            Text(l.lblLastTokens(n))
                                 .font(.system(size: 10))
                                 .foregroundColor(.secondary)
                         }
@@ -805,7 +898,7 @@ struct PopoverView: View {
                     Divider().frame(height: 36)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("提示词预填充")
+                        Text(l.lblPrefill)
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                         if let tps = monitor.snap.promptTokPerSec {
@@ -818,7 +911,7 @@ struct PopoverView: View {
                                 .foregroundColor(.secondary)
                         }
                         if let n = monitor.snap.lastPromptTokens {
-                            Text("上轮 \(n) tok")
+                            Text(l.lblLastTokens(n))
                                 .font(.system(size: 10))
                                 .foregroundColor(.secondary)
                         }
@@ -832,7 +925,7 @@ struct PopoverView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("运行模式")
+                    Text(l.secRunMode)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.secondary)
                     Spacer()
@@ -854,7 +947,7 @@ struct PopoverView: View {
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(.secondary)
                     Spacer()
-                    Button("复制接口") { monitor.copyEndpoint() }
+                    Button(l.btnCopyURL) { monitor.copyEndpoint() }
                         .buttonStyle(.borderless)
                         .font(.system(size: 11))
                 }
@@ -871,16 +964,20 @@ struct PopoverView: View {
             }
 
             HStack(spacing: 12) {
-                Button("编辑配置") { monitor.openConfigFile() }
+                Button(l.btnEditConfig) { monitor.openConfigFile() }
                     .buttonStyle(.borderless)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
-                Button("查看日志") { monitor.openLog() }
+                Button(l.btnViewLog) { monitor.openLog() }
                     .buttonStyle(.borderless)
                     .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                Button(monitor.language.switchButtonTitle) { monitor.toggleLanguage() }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundColor(.secondary)
                 Spacer()
-                Button("退出状态栏") {
+                Button(l.btnQuit) {
                     monitor.cleanupBeforeQuit()
                     NSApp.terminate(nil)
                 }
@@ -916,7 +1013,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-            button.title = " LLM 关"
+            button.title = monitor.l10n.barOff
             button.image = NSImage(systemSymbolName: "cpu", accessibilityDescription: "Local LLM")
             button.imagePosition = .imageLeading
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
@@ -975,9 +1072,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showContextMenu() {
+        let l = monitor.l10n
         let menu = NSMenu()
         let statusLine = NSMenuItem(
-            title: "\(monitor.config.modelDisplay) · \(monitor.snap.state.label)",
+            title: "\(monitor.config.modelDisplay) · \(monitor.snap.state.label(l))",
             action: nil,
             keyEquivalent: ""
         )
@@ -992,38 +1090,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if isRunning {
-            let stopItem = NSMenuItem(title: "停止并释放内存", action: #selector(menuStopServer), keyEquivalent: "")
+            let stopItem = NSMenuItem(title: l.btnStop, action: #selector(menuStopServer), keyEquivalent: "")
             stopItem.target = self
             menu.addItem(stopItem)
         } else {
-            let startItem = NSMenuItem(title: "启动本地模型", action: #selector(menuStartServer), keyEquivalent: "")
+            let startItem = NSMenuItem(title: l.btnStart, action: #selector(menuStartServer), keyEquivalent: "")
             startItem.target = self
             menu.addItem(startItem)
         }
 
-        let clientItem = NSMenuItem(title: "打开 \(monitor.config.clientAppName)", action: #selector(menuOpenClient), keyEquivalent: "")
+        let clientItem = NSMenuItem(title: l.menuOpenClient(monitor.config.clientAppName), action: #selector(menuOpenClient), keyEquivalent: "")
         clientItem.target = self
         menu.addItem(clientItem)
 
-        let copyItem = NSMenuItem(title: "复制接口地址", action: #selector(menuCopyEndpoint), keyEquivalent: "")
+        let copyItem = NSMenuItem(title: l.menuCopyURL, action: #selector(menuCopyEndpoint), keyEquivalent: "")
         copyItem.target = self
         menu.addItem(copyItem)
 
-        let cfgItem = NSMenuItem(title: "编辑配置文件", action: #selector(menuOpenConfig), keyEquivalent: "")
+        let cfgItem = NSMenuItem(title: l.menuEditConfig, action: #selector(menuOpenConfig), keyEquivalent: "")
         cfgItem.target = self
         menu.addItem(cfgItem)
 
-        let reloadItem = NSMenuItem(title: "重载配置", action: #selector(menuReloadConfig), keyEquivalent: "")
+        let reloadItem = NSMenuItem(title: l.menuReloadConfig, action: #selector(menuReloadConfig), keyEquivalent: "")
         reloadItem.target = self
         menu.addItem(reloadItem)
 
-        let logItem = NSMenuItem(title: "查看运行日志", action: #selector(menuOpenLog), keyEquivalent: "")
+        let logItem = NSMenuItem(title: l.menuViewLog, action: #selector(menuOpenLog), keyEquivalent: "")
         logItem.target = self
         menu.addItem(logItem)
 
+        let langItem = NSMenuItem(title: l.menuSwitchLang, action: #selector(menuSwitchLang), keyEquivalent: "")
+        langItem.target = self
+        menu.addItem(langItem)
+
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出状态栏", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: l.btnQuit, action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -1039,6 +1141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuOpenConfig() { monitor.openConfigFile() }
     @objc private func menuReloadConfig() { monitor.reloadConfig() }
     @objc private func menuOpenLog() { monitor.openLog() }
+    @objc private func menuSwitchLang() { monitor.toggleLanguage() }
     @objc private func menuQuit() {
         monitor.cleanupBeforeQuit()
         NSApp.terminate(nil)
