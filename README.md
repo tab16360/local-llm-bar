@@ -1,4 +1,8 @@
+<div align="center">
+
 # LocalLLMBar
+
+**English** | [简体中文](README.zh-CN.md)
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/macOS-13%2B-black.svg)]()
@@ -6,50 +10,56 @@
 
 A lightweight, single-file native macOS menu bar app (Swift + SwiftUI + AppKit + IOKit) for starting, stopping, and monitoring local [`llama.cpp`](https://github.com/ggml-org/llama.cpp) (`llama-server`) models on demand — built for seamless use with coding harnesses like **OpenCode**, **Codex**, and **Claude Code**.
 
-一个极简、单文件、纯原生 macOS 顶部状态栏工具（Swift + SwiftUI + IOKit），用于按需启停本机 `llama-server` 大模型，并实时监控内存、CPU、磁盘 I/O、Token 速度与运行状态。
+<br />
 
-## Features / 核心特性
+<img src="assets/screenshot.jpg" width="360" alt="LocalLLMBar Menu Bar Panel Screenshot" />
 
-- **On-Demand Start & Stop / 按需启停**：Zero background RAM when stopped; stopping immediately frees all unified memory.
-- **Live Resource Monitor / 实时资源监控**：
-  - System Unified Memory bar (Mach `host_statistics64`)
-  - `llama-server` RSS memory & CPU usage
-  - Real-time Disk Read/Write I/O in `MB/s` via native `IOKit` (great for monitoring SSD mmap / Engram offloading & swap)
-- **Live Token Speed / 实时 Token 速度**：Live & last-turn generation (`tok/s`) and prompt prefill speed (`tok/s`).
-- **Optional LoRA Switch / 可选 LoRA 开关**：Dynamically toggle a `--lora` adapter (e.g., uncensored/task LoRA) directly in the panel.
-- **Native Menu Bar UX / 原生交互**：Fixed-anchor borderless floating panel (no `NSPopover` jitter), left-click toggle, right-click quick menu, one-click client launch (e.g., OpenCode).
-- **Tiny Footprint / 极致轻量**：Compiles to a ~350 KB native arm64/x86_64 binary with zero third-party dependencies.
+</div>
 
-## Requirements / 环境要求
+---
+
+## Features
+
+- **On-Demand Start & Stop**: Zero background RAM when stopped; stopping immediately frees all unified memory.
+- **Live Resource Monitor**:
+  - System Unified Memory progress bar (native Mach `host_statistics64`)
+  - `llama-server` process RSS memory & CPU usage
+  - Real-time Disk Read/Write I/O in `MB/s` via native `IOKit` (ideal for watching SSD mmap / Engram offloading & swap pressure)
+- **Live Token Speed**: Real-time & last-turn generation speed (`tok/s`) and prompt prefill speed (`tok/s`).
+- **Optional LoRA Toggle**: Dynamically enable/disable a `--lora` adapter right from the menu bar panel.
+- **Native macOS UX**: Fixed-anchor borderless floating panel (no `NSPopover` jitter), left-click toggle, right-click quick menu, one-click client launch (e.g., OpenCode).
+- **Tiny Footprint**: Single-file pure Swift, compiles to a ~350 KB native binary with zero third-party dependencies.
+
+## Requirements
 
 - macOS 13+ (Apple Silicon recommended)
 - Xcode Command Line Tools (`swiftc`)
 - [`llama.cpp`](https://github.com/ggml-org/llama.cpp): `brew install llama.cpp`
 
-## Quick Start / 快速开始
+## Quick Start
 
-1. **Copy the example config / 复制配置模板**：
+1. **Copy the example config**:
 
 ```zsh
 mkdir -p ~/.config/local-llm-bar
 cp config.example.json ~/.config/local-llm-bar/config.json
 ```
 
-Edit `~/.config/local-llm-bar/config.json` and point `modelPath` to your local `.gguf` file (`loraPath` is optional — omit or set `null` if unused).
+Edit `~/.config/local-llm-bar/config.json` and set `modelPath` to your local `.gguf` file (`loraPath` is optional — omit or set `null` if unused).
 
-2. **Build & Run / 编译并运行**：
+2. **Build & Run**:
 
 ```zsh
 ./build.sh --run
 ```
 
-By default, the app bundle is built to `~/Applications/本地大模型状态栏.app` (customize via `APP_DIR=... APP_NAME=LocalLLMBar.app ./build.sh --run`).
+By default, the app bundle is installed to `~/Applications/本地大模型状态栏.app` (customize with `APP_DIR=... APP_NAME=LocalLLMBar.app ./build.sh --run`).
 
-## Configuration / 配置说明 (`~/.config/local-llm-bar/config.json`)
+## Configuration (`~/.config/local-llm-bar/config.json`)
 
 | Key | Description | Default |
 | :--- | :--- | :--- |
-| `llamaServerBin` | Custom `llama-server` path (`null` auto-detects Homebrew) | `null` |
+| `llamaServerBin` | Custom `llama-server` binary path (`null` auto-detects Homebrew) | `null` |
 | `modelPath` | Path to local `.gguf` model (supports `~`) | — |
 | `modelAlias` | Model ID exposed on `/v1/models` | `"local-llm"` |
 | `modelDisplay` | Display title in the panel header | `"Local GGUF Model"` |
@@ -61,6 +71,6 @@ By default, the app bundle is built to `~/Applications/本地大模型状态栏.
 | `fitTargetMiB` | Memory margin for `-fit on -fitt` | `2048` |
 | `clientAppName` | macOS app opened by the quick-launch button | `"OpenCode"` |
 
-## License / 开源协议
+## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
