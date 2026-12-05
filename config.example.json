@@ -1,0 +1,16 @@
+{
+  "modelPath": "~/models/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+  "modelAlias": "qwen4-35b-a3b",
+  "modelDisplay": "Qwen4-35B-A3B (UD-IQ2_XS)",
+  "loraPath": "~/models/loras/Qwen4-35B-A3B-Uncensored-LoRA.gguf",
+  "loraLabel": "无审查 LoRA",
+  "host": "127.0.0.1",
+  "port": 1234,
+  "contextSize": 32768,
+  "kvCacheType": "q4_0",
+  "fitTargetMiB": 2048,
+  "flashAttention": true,
+  "enableJinja": true,
+  "clientAppName": "OpenCode",
+  "logPath": "~/.local/share/local-llm/llama-server.log"
+}
