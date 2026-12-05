@@ -18,6 +18,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <string>zh_CN</string>
     <key>CFBundleExecutable</key>
     <string>LocalLLMBar</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.localllmbar.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -41,6 +43,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+
+if [[ -f "$SCRIPT_DIR/assets/AppIcon.icns" ]]; then
+  cp "$SCRIPT_DIR/assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
 
 echo "Compiling Sources/LocalLLMBar.swift..."
 swiftc -O \

@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon.png" width="96" alt="LocalLLMBar Icon" />
+
 # LocalLLMBar（本地大模型状态栏）
 
 [English](README.md) | **简体中文**

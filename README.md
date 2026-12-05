@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon.png" width="96" alt="LocalLLMBar Icon" />
+
 # LocalLLMBar
 
 **English** | [简体中文](README.zh-CN.md)
