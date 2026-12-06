@@ -71,6 +71,7 @@ struct L10n {
     var tagFitOn: String { t("-fit on 自动显存", "-fit on Auto VRAM") }
     func tagCtx(_ k: Int) -> String { t("\(k)K 上下文", "\(k)K Context") }
     var tagJinja: String { t("--jinja 工具调用", "--jinja Tools") }
+    var tagVision: String { t("Vision 看图", "Vision") }
 
     func toastLoading(_ name: String) -> String { t("正在加载 \(name)...", "Loading \(name)...") }
     var toastStopped: String { t("已停止服务并释放内存", "Stopped & freed memory") }
@@ -92,6 +93,7 @@ struct AppConfig: Codable, Sendable {
     var modelPath: String
     var modelAlias: String
     var modelDisplay: String
+    var mmprojPath: String?
     var loraPath: String?
     var loraLabel: String?
     var host: String
@@ -119,6 +121,7 @@ struct AppConfig: Codable, Sendable {
             modelPath: "~/models/your-model.gguf",
             modelAlias: "local-llm",
             modelDisplay: "Local GGUF Model",
+            mmprojPath: nil,
             loraPath: nil,
             loraLabel: "LoRA",
             host: "127.0.0.1",
@@ -171,6 +174,10 @@ struct AppConfig: Codable, Sendable {
     }
 
     var resolvedModelPath: String { Self.expandTilde(modelPath) }
+    var resolvedMMProjPath: String? {
+        guard let p = mmprojPath, !p.isEmpty else { return nil }
+        return Self.expandTilde(p)
+    }
     var resolvedLoRAPath: String? {
         guard let p = loraPath, !p.isEmpty else { return nil }
         return Self.expandTilde(p)
@@ -257,6 +264,11 @@ final class LLMMonitor: ObservableObject {
         return FileManager.default.fileExists(atPath: p)
     }
 
+    var hasConfiguredVision: Bool {
+        guard let p = config.resolvedMMProjPath else { return false }
+        return FileManager.default.fileExists(atPath: p)
+    }
+
     var activeRunModeTags: [String] {
         var tags = [
             l10n.tagFitOn,
@@ -265,6 +277,7 @@ final class LLMMonitor: ObservableObject {
         ]
         if config.flashAttention { tags.append("Flash Attention") }
         if config.enableJinja { tags.append(l10n.tagJinja) }
+        if hasConfiguredVision { tags.append(l10n.tagVision) }
         if enableLoRA && hasConfiguredLoRA {
             tags.append(config.loraLabel ?? "LoRA")
         }
@@ -360,6 +373,9 @@ final class LLMMonitor: ObservableObject {
         ]
         if config.enableJinja { args.append("--jinja") }
         if config.flashAttention { args.append(contentsOf: ["-fa", "on"]) }
+        if let mmpPath = config.resolvedMMProjPath, FileManager.default.fileExists(atPath: mmpPath) {
+            args.append(contentsOf: ["--mmproj", mmpPath])
+        }
         if enableLoRA, let lPath = config.resolvedLoRAPath, FileManager.default.fileExists(atPath: lPath) {
             args.append(contentsOf: ["--lora", lPath])
         }
